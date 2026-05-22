@@ -1,6 +1,7 @@
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
 import React from 'react';
 import {
   Image,
@@ -25,6 +26,12 @@ export default function ProfileScreen() {
     phone: '+54 11 1234-5678',
     objectivesCount: 12,
     profileImage: 'https://i.pravatar.cc/300',
+  };
+
+  // Función para cerrar sesión
+  const handleLogout = () => {
+    // Aquí podrías limpiar tokens o estados globales si los tuvieras
+    router.replace('/login');
   };
 
   // Componente reutilizable para cada fila de la lista
@@ -74,13 +81,12 @@ export default function ProfileScreen() {
   );
 
   return (
-    <ThemedView style={styles.container}> {/* El StatusBar global en _layout.tsx ya maneja el color */}
+    <ThemedView style={styles.container}>
       <ScrollView 
         showsVerticalScrollIndicator={false} 
         contentContainerStyle={styles.scrollContent}
       >
 
-        {/* Sección de Foto y Nombre (Estilo Contactos iOS) */}
         <View style={styles.avatarSection}>
           <View style={styles.imageWrapper}>
             <Image
@@ -138,7 +144,8 @@ export default function ProfileScreen() {
             <ProfileRow 
               label="Cerrar sesión" 
               isDestructive={true} 
-              showChevron={false} 
+              showChevron={false}
+              onPress={handleLogout}
             />
           </View>
         </View>

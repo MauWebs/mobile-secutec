@@ -12,13 +12,12 @@ import {
 import Svg, { Path } from 'react-native-svg';
 
 import { HapticTab } from '@/components/haptic-tab';
+import { ThemedText } from '@/components/themed-text';
 import { HistorySvgIcon } from '@/components/ui/history-svg-icon';
 import { HomeSvgIcon } from '@/components/ui/home-svg-icon';
 import { MessagesSvgIcon } from '@/components/ui/messages-svg-icon';
 import { ProfileSvgIcon } from '@/components/ui/profile-svg-icon';
 import { ScannerSvgIcon } from '@/components/ui/scanner-svg-icon';
-
-import { ThemedText } from '@/components/themed-text';
 import { Colors } from '@/constants/theme';
 
 // Contexto para compartir el estado de la jornada
@@ -65,6 +64,7 @@ const PlayIconWhite = () => (
     <Path d="M0.949407 13C1.22423 13 1.46783 12.8911 1.78014 12.6804L9.19425 7.6838C9.75016 7.31341 10 7.00112 10 6.5C10 6.00615 9.75016 5.69385 9.19425 5.3162L1.78014 0.319553C1.46783 0.108939 1.22423 0 0.949407 0C0.405996 0 0 0.486592 0 1.26369V11.7363C0 12.5207 0.405996 13 0.949407 13Z" fill="white" />
   </Svg>
 );
+
 // --- FIN DE COMPONENTES SVG ---
 
 // Componente para una fila de característica (Ícono + Texto)
@@ -129,17 +129,18 @@ export default function TabLayout() {
             tabBarInactiveTintColor: '#8E8E93', // Gris iOS estándar, muy legible
             headerShown: false,
             tabBarStyle: {
-              height: isScannerActive ? 0 : (IS_SMALL_DEVICE ? 120 : 100), // Ocultar si el escáner está activo
-              paddingBottom: isScannerActive ? 0 : (IS_SMALL_DEVICE ? 28 : 10), // Ocultar si el escáner está activo
-              paddingTop: isScannerActive ? 0 : 10, // Ocultar si el escáner está activo
+              height: isScannerActive ? 0 : (IS_SMALL_DEVICE ? 95 : 110), 
+              paddingBottom: isScannerActive ? 0 : (IS_SMALL_DEVICE ? 12 : 35), 
+              paddingTop: isScannerActive ? 0 : 12,
               backgroundColor: 'white',
               borderTopWidth: isScannerActive ? 0 : 1, // Ocultar el borde superior
               display: isScannerActive ? 'none' : 'flex', // Ocultar completamente el tab bar
               borderTopColor: '#E5E5E5',
             },
             tabBarLabelStyle: {
-              marginTop: 5,
-              fontSize: 13.5,
+              fontSize: 12,
+              fontWeight: '500',
+              marginTop: 4,
             },
             tabBarButton: HapticTab,
         }}>

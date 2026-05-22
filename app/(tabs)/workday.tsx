@@ -185,8 +185,13 @@ export default function WorkdayScreen() {
               onPress={handleCloseScanner}
             />
           </Svg>
-          <ThemedText style={styles.scannerInstructionText}>
-            Una vez que escanees el código QR y confirmes la zona, se iniciará tu supervisión en el servicio escaneado.
+          
+          <ThemedText style={styles.scannerInstructionTextPrimary}>
+            Escanear QR para ingresar punto de control
+          </ThemedText>
+
+          <ThemedText style={styles.scannerInstructionTextSecondary}>
+            Una vez escaneado, el punto de control empezará tu supervisión en ese punto
           </ThemedText>
 
           {/* Botón para volver atrás */}
@@ -291,7 +296,7 @@ export default function WorkdayScreen() {
             activeOpacity={0.8}
             onPress={handleOpenScanner}
           >
-            <ThemedText style={styles.qrButtonText}>Escanear código QR</ThemedText>
+            <ThemedText style={styles.qrButtonText}>Iniciar una supervisión</ThemedText>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -542,13 +547,23 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     letterSpacing: 0.5,
   },
-  scannerInstructionText: {
+  scannerInstructionTextPrimary: {
     position: 'absolute',
-    top: 650,
+    top: 630, // Adjusted for the first line
     width: '80%',
     alignSelf: 'center',
     textAlign: 'center',
     color: 'white',
+    fontSize: 16,
+    lineHeight: 22,
+  },
+  scannerInstructionTextSecondary: {
+    position: 'absolute',
+    top: 660, // Positioned below the first line
+    width: '80%',
+    alignSelf: 'center',
+    textAlign: 'center',
+    color: 'white', // Assuming the same color as the primary text
     fontSize: 16,
     lineHeight: 22,
   },
