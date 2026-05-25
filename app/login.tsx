@@ -1,5 +1,6 @@
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
+import authService from '@/services/authentication/authService';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import React, { useState } from 'react';
@@ -14,7 +15,6 @@ import {
   TouchableWithoutFeedback,
   View
 } from 'react-native';
-
 const APP_STORE_BLUE = '#4D92E4';
 const IOS_GRAY = '#8E8E93';
 const INPUT_BG = '#F2F2F7';
@@ -27,21 +27,28 @@ export default function LoginScreen() {
   const [emailFocused, setEmailFocused] = useState(false);
   const [passwordFocused, setPasswordFocused] = useState(false);
 
-  const handleLogin = () => {
+  const [error, setError] = useState('');
+
+  const handleLogin = async () => {
     if (!email || !password) return;
-    
+
     setIsLoading(true);
-    // Simulamos una latencia de red para mostrar el estado de carga
-    setTimeout(() => {
-      setIsLoading(false);
+    setError('');
+
+    try {
+      await authService.login(email, password);
       router.replace('/(tabs)');
-    }, 1500);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Error al iniciar sesión');
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
     <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
       <ThemedView style={styles.container}>
-        <KeyboardAvoidingView 
+        <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           style={styles.content}
         >
@@ -84,17 +91,17 @@ export default function LoginScreen() {
                 onBlur={() => setPasswordFocused(false)}
               />
               <TouchableOpacity onPress={() => setShowPassword(!showPassword)} style={styles.eyeIcon}>
-                <Ionicons 
-                  name={showPassword ? "eye-off-outline" : "eye-outline"} 
-                  size={20} 
-                  color={IOS_GRAY} 
+                <Ionicons
+                  name={showPassword ? "eye-off-outline" : "eye-outline"}
+                  size={20}
+                  color={IOS_GRAY}
                 />
               </TouchableOpacity>
             </View>
-
-            <TouchableOpacity 
-              style={[styles.button, (!email || !password || isLoading) && styles.buttonDisabled]} 
-              onPress={handleLogin} 
+            {error ? <ThemedText style={{ color: 'red', marginBottom: 10 }}>{error}</ThemedText> : null}
+            <TouchableOpacity
+              style={[styles.button, (!email || !password || isLoading) && styles.buttonDisabled]}
+              onPress={handleLogin}
               activeOpacity={0.8}
               disabled={!email || !password || isLoading}
             >

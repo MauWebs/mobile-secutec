@@ -1,40 +1,78 @@
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Ionicons } from '@expo/vector-icons';
+import authService from '@/services/authentication/authService';
+import supervisorService from '@/services/supervisores/supervisorService';
 import { router } from 'expo-router';
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+
 import {
+  ActivityIndicator,
   Image,
   ScrollView,
   StyleSheet,
   TouchableOpacity,
   View,
+  TextInput,
+  Modal,
 } from 'react-native';
 
-// Colores nativos de iOS
-const IOS_BG = '#f5f5f5'; // Blanco puro para el fondo de la pantalla y el encabezado
+const IOS_BG = '#f5f5f5';
 const IOS_BLUE = '#007AFF';
 const IOS_RED = '#FF3B30';
 const IOS_GRAY = '#8E8E93';
 const SEPARATOR_COLOR = '#C6C6C8';
 
 export default function ProfileScreen() {
-  // Datos simulados - Reemplazar con datos reales de tu base/contexto
-  const userData = {
-    name: 'Mauricio Vidal',
-    email: 'mauriciovidalwebs@gmail.com',
-    phone: '+54 11 1234-5678',
-    objectivesCount: 12,
-    profileImage: 'https://i.pravatar.cc/300',
-  };
+  const [userData, setUserData] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
 
-  // Función para cerrar sesión
-  const handleLogout = () => {
-    // Aquí podrías limpiar tokens o estados globales si los tuvieras
+  const [showPasswordModal, setShowPasswordModal] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [passwordLoading, setPasswordLoading] = useState(false);
+
+  useEffect(() => {
+    supervisorService.getMe()
+      .then(setUserData)
+      .catch(console.error)
+      .finally(() => setLoading(false));
+  }, []);
+
+  const handleLogout = async () => {
+    await authService.logout();
     router.replace('/login');
   };
 
-  // Componente reutilizable para cada fila de la lista
+  const handleChangePassword = async () => {
+    if (!currentPassword || !newPassword || !confirmPassword) {
+      alert('Completá todos los campos.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      alert('Las contraseñas nuevas no coinciden.');
+      return;
+    }
+    if (newPassword.length < 8) {
+      alert('La nueva contraseña debe tener al menos 8 caracteres.');
+      return;
+    }
+    try {
+      setPasswordLoading(true);
+      await authService.changePassword(currentPassword, newPassword);
+      alert('Contraseña actualizada correctamente.');
+      setShowPasswordModal(false);
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+    } catch (e: any) {
+      alert(e.message);
+    } finally {
+      setPasswordLoading(false);
+    }
+  };
+
   const ProfileRow = ({
     label,
     value,
@@ -57,15 +95,9 @@ export default function ProfileScreen() {
       activeOpacity={0.7}
     >
       <View style={styles.rowContent}>
-        <ThemedText 
-          style={[
-            styles.rowLabel, 
-            isDestructive && { color: IOS_RED }
-          ]}
-        >
+        <ThemedText style={[styles.rowLabel, isDestructive && { color: IOS_RED }]}>
           {label}
         </ThemedText>
-        
         <View style={styles.rowRightSide}>
           {value && (
             <ThemedText style={styles.rowValue} numberOfLines={1}>
@@ -80,55 +112,128 @@ export default function ProfileScreen() {
     </TouchableOpacity>
   );
 
+  if (loading) {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: IOS_BG }}>
+        <ActivityIndicator size="large" color={IOS_BLUE} />
+      </View>
+    );
+  }
+
   return (
     <ThemedView style={styles.container}>
-      <ScrollView 
-        showsVerticalScrollIndicator={false} 
+      <Modal
+        visible={showPasswordModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowPasswordModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <ThemedText style={styles.modalTitle}>Cambiar contraseña</ThemedText>
+
+            <TextInput
+              style={styles.input}
+              placeholder="Contraseña actual"
+              placeholderTextColor="#8E8E93"
+              secureTextEntry
+              value={currentPassword}
+              onChangeText={setCurrentPassword}
+            />
+            <TextInput
+              style={styles.input}
+              placeholder="Nueva contraseña"
+              placeholderTextColor="#8E8E93"
+              secureTextEntry
+              value={newPassword}
+              onChangeText={setNewPassword}
+            />
+            <TextInput
+              style={styles.input}
+              placeholder="Confirmar nueva contraseña"
+              placeholderTextColor="#8E8E93"
+              secureTextEntry
+              value={confirmPassword}
+              onChangeText={setConfirmPassword}
+            />
+
+            <View style={styles.modalActions}>
+              <TouchableOpacity
+                style={styles.modalCancelButton}
+                onPress={() => {
+                  setShowPasswordModal(false);
+                  setCurrentPassword('');
+                  setNewPassword('');
+                  setConfirmPassword('');
+                }}
+              >
+                <ThemedText style={styles.modalCancelText}>Cancelar</ThemedText>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.modalConfirmButton}
+                onPress={handleChangePassword}
+                disabled={passwordLoading}
+              >
+                {passwordLoading
+                  ? <ActivityIndicator color="white" />
+                  : <ThemedText style={styles.modalConfirmText}>Guardar</ThemedText>
+                }
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
       >
-
         <View style={styles.avatarSection}>
           <View style={styles.imageWrapper}>
             <Image
-              source={{ uri: userData.profileImage }}
+              source={{ uri: 'https://i.pravatar.cc/300' }}
               style={styles.avatar}
             />
             <TouchableOpacity style={styles.editBadge} activeOpacity={0.8}>
               <Ionicons name="camera" size={16} color="white" />
             </TouchableOpacity>
           </View>
-          <ThemedText style={styles.userNameText}>{userData.name}</ThemedText>
-          <ThemedText style={styles.userEmailText}>{userData.email}</ThemedText>
+          <ThemedText style={styles.userNameText}>
+            {userData?.first_name} {userData?.last_name}
+          </ThemedText>
+          <ThemedText style={styles.userEmailText}>{userData?.email}</ThemedText>
         </View>
 
-        {/* Grupo: Información Editable */}
         <View style={styles.section}>
           <ThemedText style={styles.sectionTitle}>INFORMACIÓN</ThemedText>
           <View style={styles.groupCard}>
-            <ProfileRow label="Nombre y Apellido" value={userData.name} />
+            <ProfileRow
+              label="Nombre y Apellido"
+              value={`${userData?.first_name ?? ''} ${userData?.last_name ?? ''}`}
+            />
             <View style={styles.separator} />
-            
-            <ProfileRow label="Correo electrónico" value={userData.email} />
+            <ProfileRow label="Correo electrónico" value={userData?.email} />
             <View style={styles.separator} />
-            <ProfileRow label="Número de teléfono" value={userData.phone} />
+            <ProfileRow label="Número de teléfono" value={userData?.phone ?? 'No registrado'} />
           </View>
         </View>
 
-        {/* Grupo: Seguridad */}
         <View style={styles.section}>
           <ThemedText style={styles.sectionTitle}>SEGURIDAD</ThemedText>
           <View style={styles.groupCard}>
-            <ProfileRow label="Cambiar contraseña" value="********" />
+            <ProfileRow
+              label="Cambiar contraseña"
+              value="********"
+              onPress={() => setShowPasswordModal(true)}
+            />
           </View>
         </View>
 
-        {/* Grupo: Datos Fijos (Solo lectura) */}
         <View style={styles.section}>
           <ThemedText style={styles.sectionTitle}>SISTEMA</ThemedText>
           <View style={styles.groupCard}>
             <ProfileRow
               label="Objetivos vinculados"
-              value={`${userData.objectivesCount} puntos`}
+              value="Sin datos"
               isEditable={false}
               showChevron={false}
             />
@@ -138,18 +243,16 @@ export default function ProfileScreen() {
           </ThemedText>
         </View>
 
-        {/* Grupo: Acciones */}
         <View style={[styles.section, { marginBottom: 40 }]}>
           <View style={styles.groupCard}>
-            <ProfileRow 
-              label="Cerrar sesión" 
-              isDestructive={true} 
+            <ProfileRow
+              label="Cerrar sesión"
+              isDestructive={true}
               showChevron={false}
               onPress={handleLogout}
             />
           </View>
         </View>
-
       </ScrollView>
     </ThemedView>
   );
@@ -165,7 +268,7 @@ const styles = StyleSheet.create({
   },
   header: {
     paddingHorizontal: 20,
-    paddingTop: 20, // Ajuste de padding para el título, ya que el StatusBar no es translúcido
+    paddingTop: 20,
     paddingBottom: 10,
     backgroundColor: IOS_BG,
   },
@@ -241,7 +344,7 @@ const styles = StyleSheet.create({
   },
   rowContainer: {
     paddingLeft: 16,
-    minHeight: 44, // Permite que la celda crezca si el label es muy largo
+    minHeight: 44,
     justifyContent: 'center',
   },
   rowContent: {
@@ -249,14 +352,14 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingRight: 16,
-    paddingVertical: 10, // Espaciado para cuando el texto envuelve
+    paddingVertical: 10,
   },
   rowLabel: {
     fontSize: 17,
     color: '#000',
   },
   rowRightSide: {
-    flex: 1, // Toma el espacio restante para empujar el valor a la derecha
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'flex-end',
@@ -266,12 +369,12 @@ const styles = StyleSheet.create({
   rowValue: {
     fontSize: 17,
     color: IOS_GRAY,
-    flexShrink: 1, // Permite que el valor se encoja y trunque
+    flexShrink: 1,
   },
   separator: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: SEPARATOR_COLOR,
-    marginHorizontal: 16, 
+    marginHorizontal: 16,
   },
   footerNote: {
     fontSize: 13,
@@ -279,5 +382,65 @@ const styles = StyleSheet.create({
     marginTop: 8,
     marginHorizontal: 16,
     lineHeight: 18,
+  },
+
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 24,
+  },
+  modalCard: {
+    backgroundColor: 'white',
+    borderRadius: 20,
+    padding: 24,
+    width: '100%',
+    gap: 12,
+  },
+  modalTitle: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#1C1C1E',
+    marginBottom: 4,
+  },
+  input: {
+    height: 48,
+    borderRadius: 10,
+    backgroundColor: '#F2F2F7',
+    paddingHorizontal: 14,
+    fontSize: 16,
+    color: '#1C1C1E',
+  },
+  modalActions: {
+    flexDirection: 'row',
+    gap: 12,
+    marginTop: 4,
+  },
+  modalCancelButton: {
+    flex: 1,
+    height: 48,
+    borderRadius: 10,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#F2F2F7',
+  },
+  modalCancelText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#1C1C1E',
+  },
+  modalConfirmButton: {
+    flex: 1,
+    height: 48,
+    borderRadius: 10,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#007AFF',
+  },
+  modalConfirmText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: 'white',
   },
 });

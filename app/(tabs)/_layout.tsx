@@ -1,5 +1,7 @@
 import { Tabs, useRouter } from 'expo-router';
-import React, { createContext, memo, useCallback, useContext, useRef, useState } from 'react';
+import jornadaService from '@/services/jornadas/jornadaService';
+import * as Location from 'expo-location';
+import React, { createContext, memo, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
   Animated,
   Dimensions,
@@ -23,9 +25,9 @@ import { Colors } from '@/constants/theme';
 // Contexto para compartir el estado de la jornada
 const WorkdayContext = createContext({
   isWorkdayActive: false,
-  setIsWorkdayActive: (val: boolean) => {},
+  setIsWorkdayActive: (val: boolean) => { },
   isScannerActive: false, // Nuevo: para controlar la visibilidad del escáner
-  setIsScannerActive: (val: boolean) => {}, // Nuevo: para controlar la visibilidad del escáner
+  setIsScannerActive: (val: boolean) => { }, // Nuevo: para controlar la visibilidad del escáner
 });
 
 export const useWorkday = () => useContext(WorkdayContext);
@@ -92,10 +94,25 @@ export default function TabLayout() {
   const bgOpacity = useRef(new Animated.Value(0)).current;
   const router = useRouter();
 
-  const startWorkday = useCallback(() => {
-    setIsWorkdayActive(true);
-    closeWorkdayModal();
-    router.push('/workday');
+  const startWorkday = useCallback(async () => {
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== 'granted') {
+        alert('Se necesitan permisos de ubicación para iniciar la jornada.');
+        return;
+      }
+      const loc = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
+      });
+      console.log('coords:', loc.coords.latitude, loc.coords.longitude);
+      
+      await jornadaService.iniciar(loc.coords.latitude, loc.coords.longitude);
+      setIsWorkdayActive(true);
+      closeWorkdayModal();
+      router.push('/workday');
+    } catch (e: any) {
+      alert(e.message || 'No se pudo iniciar la jornada.');
+    }
   }, [bgOpacity, router]);
 
   const openWorkdayModal = useCallback(() => {
@@ -120,6 +137,12 @@ export default function TabLayout() {
     });
   }, [bgOpacity]);
 
+  useEffect(() => {
+    jornadaService.getActiva()
+      .then(data => { if (data.activa) setIsWorkdayActive(true); })
+      .catch(() => { });
+  }, []);
+
   return (
     <WorkdayContext.Provider value={{ isWorkdayActive, setIsWorkdayActive, isScannerActive, setIsScannerActive }}>
       <View style={{ flex: 1 }}>
@@ -129,8 +152,8 @@ export default function TabLayout() {
             tabBarInactiveTintColor: '#8E8E93', // Gris iOS estándar, muy legible
             headerShown: false,
             tabBarStyle: {
-              height: isScannerActive ? 0 : (IS_SMALL_DEVICE ? 95 : 110), 
-              paddingBottom: isScannerActive ? 0 : (IS_SMALL_DEVICE ? 12 : 35), 
+              height: isScannerActive ? 0 : (IS_SMALL_DEVICE ? 95 : 110),
+              paddingBottom: isScannerActive ? 0 : (IS_SMALL_DEVICE ? 12 : 35),
               paddingTop: isScannerActive ? 0 : 12,
               backgroundColor: 'white',
               borderTopWidth: isScannerActive ? 0 : 1, // Ocultar el borde superior
@@ -143,166 +166,166 @@ export default function TabLayout() {
               marginTop: 4,
             },
             tabBarButton: HapticTab,
-        }}>
+          }}>
 
-        <Tabs.Screen
-          name="index"
-          options={{
-            title: 'Inicio',
-            tabBarIcon: ({ color, focused }) => (
-              <HomeSvgIcon size={27} color={color} focused={focused} />
-            ),
-          }}
-        />
+          <Tabs.Screen
+            name="index"
+            options={{
+              title: 'Inicio',
+              tabBarIcon: ({ color, focused }) => (
+                <HomeSvgIcon size={27} color={color} focused={focused} />
+              ),
+            }}
+          />
 
-        <Tabs.Screen
-          name="chats"
-          options={{
-            title: 'Mensajes',
-            tabBarIcon: ({ color, focused }) => (
-              <MessagesSvgIcon size={27} color={color} focused={focused} />
-            ),
-          }}
-        />
+          <Tabs.Screen
+            name="chats"
+            options={{
+              title: 'Mensajes',
+              tabBarIcon: ({ color, focused }) => (
+                <MessagesSvgIcon size={27} color={color} focused={focused} />
+              ),
+            }}
+          />
 
-        <Tabs.Screen
-          name="workday"
-          listeners={{
-            tabPress: (e) => {
-              if (!isWorkdayActive) {
-                e.preventDefault();
-                openWorkdayModal();
-              }
-            },
-          }}
-          options={{
-            title: 'Jornada laboral',
-            tabBarIcon: ({ focused }) => (
-              <View
-                style={{
-                  top: IS_SMALL_DEVICE ? 10 : 10,
-                  height: 62,
-                  width: 62,
-                  borderRadius: 31,
-                  backgroundColor: 'white',
-                  justifyContent: 'center',
-                  alignItems: 'center',
-                  shadowColor: '#000',
-                  shadowOffset: { width: 0, height: 4 },
-                  shadowOpacity: 0.3,
-                  shadowRadius: 2,
-                  elevation: 2,
-                }}>
-                <ScannerSvgIcon focused={focused} size={62} isActive={isWorkdayActive} />
-              </View>
-            ),
-            tabBarLabel: () => null,
-          }}
-        />
+          <Tabs.Screen
+            name="workday"
+            listeners={{
+              tabPress: (e) => {
+                if (!isWorkdayActive) {
+                  e.preventDefault();
+                  openWorkdayModal();
+                }
+              },
+            }}
+            options={{
+              title: 'Jornada laboral',
+              tabBarIcon: ({ focused }) => (
+                <View
+                  style={{
+                    top: IS_SMALL_DEVICE ? 10 : 10,
+                    height: 62,
+                    width: 62,
+                    borderRadius: 31,
+                    backgroundColor: 'white',
+                    justifyContent: 'center',
+                    alignItems: 'center',
+                    shadowColor: '#000',
+                    shadowOffset: { width: 0, height: 4 },
+                    shadowOpacity: 0.3,
+                    shadowRadius: 2,
+                    elevation: 2,
+                  }}>
+                  <ScannerSvgIcon focused={focused} size={62} isActive={isWorkdayActive} />
+                </View>
+              ),
+              tabBarLabel: () => null,
+            }}
+          />
 
-        <Tabs.Screen
-          name="history"
-          options={{
-            title: 'Historial',
-            tabBarIcon: ({ color, focused }) => (
-              <HistorySvgIcon size={27} color={color} focused={focused} />
-            ),
-          }}
-        />
+          <Tabs.Screen
+            name="history"
+            options={{
+              title: 'Historial',
+              tabBarIcon: ({ color, focused }) => (
+                <HistorySvgIcon size={27} color={color} focused={focused} />
+              ),
+            }}
+          />
 
-        <Tabs.Screen
-          name="profile"
-          options={{
-            title: 'Perfil',
-            tabBarIcon: ({ color, focused }) => (
-              <ProfileSvgIcon size={27} color={color} focused={focused} />
-            ),
-          }}
-        />
-      </Tabs>
+          <Tabs.Screen
+            name="profile"
+            options={{
+              title: 'Perfil',
+              tabBarIcon: ({ color, focused }) => (
+                <ProfileSvgIcon size={27} color={color} focused={focused} />
+              ),
+            }}
+          />
+        </Tabs>
 
-      {/* MODAL NATIVO (REEMPLAZO DE BOTTOM SHEET) */}
-      <Modal
-        animationType="slide"
-        transparent={true}
-        visible={isModalVisible}
-        presentationStyle="overFullScreen"
-        statusBarTranslucent={true} // Permite que el modal se dibuje detrás de la barra de estado
-        onRequestClose={closeWorkdayModal}
-      >
-        {/* Usamos Animated.View para que el fondo se oscurezca progresivamente */}
-        <Animated.View 
-          style={[
-            styles.modalOverlay,
-            {
-              backgroundColor: bgOpacity.interpolate({
-                inputRange: [0, 1],
-                outputRange: ['rgba(0,0,0,0)', 'rgba(0,0,0,0.5)'], // De transparente a 0.5
-              }),
-            },
-          ]}
+        {/* MODAL NATIVO (REEMPLAZO DE BOTTOM SHEET) */}
+        <Modal
+          animationType="slide"
+          transparent={true}
+          visible={isModalVisible}
+          presentationStyle="overFullScreen"
+          statusBarTranslucent={true} // Permite que el modal se dibuje detrás de la barra de estado
+          onRequestClose={closeWorkdayModal}
         >
-          {/* Área superior que permite cerrar al tocar fuera de la tarjeta */}
-          <TouchableOpacity style={styles.modalDismissArea} activeOpacity={1} onPress={closeWorkdayModal} />
-          
-        <ScrollView 
-          style={styles.sheetContent}
-          contentContainerStyle={{ flexGrow: 1 }}
-          showsVerticalScrollIndicator={false}
-        >
-          {/* Indicador visual (barrita) para deslizar */}
-          <View style={styles.sheetHandle} />
+          {/* Usamos Animated.View para que el fondo se oscurezca progresivamente */}
+          <Animated.View
+            style={[
+              styles.modalOverlay,
+              {
+                backgroundColor: bgOpacity.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: ['rgba(0,0,0,0)', 'rgba(0,0,0,0.5)'], // De transparente a 0.5
+                }),
+              },
+            ]}
+          >
+            {/* Área superior que permite cerrar al tocar fuera de la tarjeta */}
+            <TouchableOpacity style={styles.modalDismissArea} activeOpacity={1} onPress={closeWorkdayModal} />
 
-          {/* 1. Encabezado con botón Cancelar */}
-          <View style={styles.header}>
-            <TouchableOpacity style={styles.cancelButton} onPress={closeWorkdayModal}>
-              <ChevronLeftIcon />
-              <ThemedText style={styles.cancelText}>Cancelar</ThemedText>
-            </TouchableOpacity>
-          </View>
+            <ScrollView
+              style={styles.sheetContent}
+              contentContainerStyle={{ flexGrow: 1 }}
+              showsVerticalScrollIndicator={false}
+            >
+              {/* Indicador visual (barrita) para deslizar */}
+              <View style={styles.sheetHandle} />
 
-          {/* 2. Título principal */}
-          <View style={styles.titleContainer}>
-            <ThemedText style={styles.mainTitle}>
-              Gestión de jornadas laborales y objetivos
-            </ThemedText>
-          </View>
-
-          {/* 3. Lista de características */}
-          <View style={styles.featuresList}>
-            <FeatureRow
-              Icon={FriendsPlayingIcon}
-              title="Inicio y Cierre de Jornada"
-              description="Registra tus entradas y salidas de los horarios laborales, para tener poder tener el controlar y registros de tu operación diaria."
-            />
-            <FeatureRow
-              Icon={UpcomingGamesIcon}
-              title="Control de Puntos Vinculados"
-              description="Escanea los QRs en tus ubicaciones geográficas asignadas para registrar el tiempo de permanencia en cada una."
-            />
-          </View>
-
-          {/* Espaciador flexible para empujar el contenido inferior hacia abajo */}
-          <View style={{ flex: 1 }} />
-
-          {/* 4. Pie de página: Aviso y Botón */}
-          <View style={styles.footer}>
-            <ThemedText style={styles.disclaimerText}>
-              Los registros de escaneo, ubicación geográfica y actividad de jornada se utilizan exclusivamente para fines profesionales y laborales. Esta información permite auditar el tiempo de permanencia en tus objetivos asignados y garantizar la transparencia del servicio.{" "}
-            </ThemedText>
-
-            {/* Botón principal azul */}
-            <TouchableOpacity style={styles.mainButton} onPress={startWorkday}>
-              <ThemedText style={styles.mainButtonText}>Iniciar jornada laboral</ThemedText>
-              <View style={styles.playIconContainer}>
-                <PlayIconWhite />
+              {/* 1. Encabezado con botón Cancelar */}
+              <View style={styles.header}>
+                <TouchableOpacity style={styles.cancelButton} onPress={closeWorkdayModal}>
+                  <ChevronLeftIcon />
+                  <ThemedText style={styles.cancelText}>Cancelar</ThemedText>
+                </TouchableOpacity>
               </View>
-            </TouchableOpacity>
-          </View>
-        </ScrollView>
-        </Animated.View>
-      </Modal>
-    </View>
+
+              {/* 2. Título principal */}
+              <View style={styles.titleContainer}>
+                <ThemedText style={styles.mainTitle}>
+                  Gestión de jornadas laborales y objetivos
+                </ThemedText>
+              </View>
+
+              {/* 3. Lista de características */}
+              <View style={styles.featuresList}>
+                <FeatureRow
+                  Icon={FriendsPlayingIcon}
+                  title="Inicio y Cierre de Jornada"
+                  description="Registra tus ingresos y egresos de los horarios laborales, para poder tener el control e historial de tu operación diaria."
+                />
+                <FeatureRow
+                  Icon={UpcomingGamesIcon}
+                  title="Control de Puntos Vinculados"
+                  description="Escanea los QRs en tus ubicaciones geográficas asignadas para registrar el tiempo de permanencia en cada una."
+                />
+              </View>
+
+              {/* Espaciador flexible para empujar el contenido inferior hacia abajo */}
+              <View style={{ flex: 1 }} />
+
+              {/* 4. Pie de página: Aviso y Botón */}
+              <View style={styles.footer}>
+                <ThemedText style={styles.disclaimerText}>
+                  Los registros de escaneo, ubicación geográfica y actividad de jornada se utilizan exclusivamente para fines profesionales y laborales. Esta información permite auditar el tiempo de permanencia en tus objetivos asignados y garantizar la transparencia del servicio.{" "}
+                </ThemedText>
+
+                {/* Botón principal azul */}
+                <TouchableOpacity style={styles.mainButton} onPress={startWorkday}>
+                  <ThemedText style={styles.mainButtonText}>Iniciar jornada laboral</ThemedText>
+                  <View style={styles.playIconContainer}>
+                    <PlayIconWhite />
+                  </View>
+                </TouchableOpacity>
+              </View>
+            </ScrollView>
+          </Animated.View>
+        </Modal>
+      </View>
     </WorkdayContext.Provider>
   );
 }

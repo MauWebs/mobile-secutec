@@ -1,6 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useMemo, useState } from 'react';
 import { Dimensions, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import supervisorService from '@/services/supervisores/supervisorService';
+import jornadaService from '@/services/jornadas/jornadaService';
+import { useEffect } from 'react';
 
 import { ThemedText } from '@/components/themed-text';
 
@@ -13,20 +16,16 @@ const now = new Date();
 const yearStr = now.getFullYear();
 const monthStr = String(now.getMonth() + 1).padStart(2, '0');
 
-const WORKDAY_DATES = [
-  `${yearStr}-${monthStr}-01`, `${yearStr}-${monthStr}-02`, `${yearStr}-${monthStr}-03`,
-  `${yearStr}-${monthStr}-06`, `${yearStr}-${monthStr}-08`, `${yearStr}-${monthStr}-10`,
-  `${yearStr}-${monthStr}-12`, `${yearStr}-${monthStr}-15`, `${yearStr}-${monthStr}-20`,
-  `${yearStr}-${monthStr}-22`, `${yearStr}-${monthStr}-28`
-];
+
 
 const MEETING_DATES = [
-  `${yearStr}-${monthStr}-05`, `${yearStr}-${monthStr}-10`, `${yearStr}-${monthStr}-15`, 
+  `${yearStr}-${monthStr}-05`, `${yearStr}-${monthStr}-10`, `${yearStr}-${monthStr}-15`,
   `${yearStr}-${monthStr}-25`, `${yearStr}-${monthStr}-28`
 ];
 
 export default function HomeScreen() {
   const [currentDate, setCurrentDate] = useState(new Date());
+  const [jornadaFechas, setJornadaFechas] = useState<Set<string>>(new Set());
 
   // Lógica para generar el calendario basado en currentDate
   const calendarData = useMemo(() => {
@@ -69,9 +68,9 @@ export default function HomeScreen() {
   };
 
   const hasWorkday = (day: number) => {
-    const dateString = `${calendarData.year}-${String(calendarData.month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-    return WORKDAY_DATES.includes(dateString);
-  };
+  const dateString = `${calendarData.year}-${String(calendarData.month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  return jornadaFechas.has(dateString);
+};
 
   const todayDateString = useMemo(() => {
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
@@ -79,7 +78,7 @@ export default function HomeScreen() {
 
   const todayActivities = useMemo(() => {
     const activities = [];
-    if (WORKDAY_DATES.includes(todayDateString)) {
+    if (jornadaFechas.has(todayDateString)) {
       activities.push({
         id: 'workday',
         title: 'Reuniones y jornadas',
@@ -105,11 +104,47 @@ export default function HomeScreen() {
     return MEETING_DATES.includes(dateString);
   }
 
+  const [userData, setUserData] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [historialMes, setHistorialMes] = useState<{ horas: number; jornadas: number }>({ horas: 0, jornadas: 0 });
+
+  useEffect(() => {
+    supervisorService.getMe()
+      .then(setUserData)
+      .catch(console.error)
+      .finally(() => setLoading(false));
+  }, []);
+
+  useEffect(() => {
+    jornadaService.getHistorial()
+      .then((data: any[]) => {
+        const ahora = new Date();
+        const jornadasMes = data.filter((j: any) => {
+          if (!j.fin) return false;
+          const inicio = new Date(j.inicio);
+          return inicio.getMonth() === ahora.getMonth() && inicio.getFullYear() === ahora.getFullYear();
+        });
+        const totalSegundos = jornadasMes.reduce((acc: number, j: any) => acc + (j.duracion_segundos ?? 0), 0);
+        setHistorialMes({
+          horas: Math.round(totalSegundos / 3600),
+          jornadas: jornadasMes.length,
+        });
+
+        // ← nuevo: fechas reales de TODAS las jornadas (no solo del mes)
+        const fechas = new Set(
+          data
+            .filter((j: any) => j.fin)
+            .map((j: any) => new Date(j.inicio).toISOString().split('T')[0])
+        );
+        setJornadaFechas(fechas);
+      })
+      .catch(() => { });
+  }, []);
+
   return (
     <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
       <View style={styles.header}>
-        <ThemedText style={styles.greeting}>Hola, Mauricio</ThemedText>
-        <ThemedText style={styles.title}>Panel de Inicio</ThemedText>
+        <ThemedText style={styles.greeting}>Hola, {userData?.first_name}</ThemedText>
       </View>
 
       <View style={styles.section}>
@@ -147,7 +182,7 @@ export default function HomeScreen() {
             {calendarData.days.map((day, index) => (
               <View key={index} style={styles.dayCell}>
                 {day && (
-                  <TouchableOpacity 
+                  <TouchableOpacity
                     style={[styles.dayButton, isToday(day) && styles.todayButton]}
                     activeOpacity={0.6}
                   >
@@ -197,14 +232,12 @@ export default function HomeScreen() {
       {/* Resumen rápido debajo del calendario */}
       <View style={styles.statsContainer}>
         <View style={styles.statCard}>
-          <ThemedText style={styles.statLabel}>SUPERVISIÓN MENSUAL</ThemedText>
-          <View style={styles.progressHeader}>
-            <ThemedText style={styles.statValue}>120h</ThemedText>
-            <ThemedText style={styles.statTarget}>/ 160h</ThemedText>
-          </View>
-          <View style={styles.progressBarContainer}>
-            <View style={[styles.progressBarFill, { width: '75%' }]} />
-          </View>
+          <ThemedText style={styles.statLabel}>HORAS ESTE MES</ThemedText>
+          <ThemedText style={styles.statValue}>{historialMes.horas}h</ThemedText>
+        </View>
+        <View style={styles.statCard}>
+          <ThemedText style={styles.statLabel}>JORNADAS</ThemedText>
+          <ThemedText style={styles.statValue}>{historialMes.jornadas}</ThemedText>
         </View>
       </View>
 
