@@ -4,7 +4,9 @@ import { Ionicons } from '@expo/vector-icons';
 import authService from '@/services/authentication/authService';
 import supervisorService from '@/services/supervisores/supervisorService';
 import { router } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback } from 'react';
 
 import {
   ActivityIndicator,
@@ -39,12 +41,15 @@ export default function ProfileScreen() {
 
   const [showObjectivesModal, setShowObjectivesModal] = useState(false);
 
-  useEffect(() => {
-    supervisorService.getMe()
-      .then(setUserData)
-      .catch(console.error)
-      .finally(() => setLoading(false));
-  }, []);
+  useFocusEffect(
+    useCallback(() => {
+      setLoading(true);
+      supervisorService.getMe()
+        .then(setUserData)
+        .catch(console.error)
+        .finally(() => setLoading(false));
+    }, [])
+  );
 
   const handleLogout = async () => {
     await authService.logout();
@@ -284,8 +289,9 @@ export default function ProfileScreen() {
           </View>
 
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40 }}>
-            {userData?.objetivos?.length > 0 ? (
-              userData.objetivos.map((obj: any) => (
+            {/* ✅ corregido: objetivos_asignados */}
+            {userData?.objetivos_asignados?.length > 0 ? (
+              userData.objetivos_asignados.map((obj: any) => (
                 <View key={obj.id} style={styles.objectiveDetailCard}>
                   <ThemedText style={styles.objectiveName}>{obj.nombre}</ThemedText>
                   <View style={styles.objectiveInfoRow}>
@@ -298,10 +304,12 @@ export default function ProfileScreen() {
                       <ThemedText style={styles.objectiveInfoText}>{obj.telefono}</ThemedText>
                     </View>
                   )}
-                  <View style={styles.objectiveInfoRow}>
-                    <Ionicons name="mail-outline" size={16} color={IOS_GRAY} />
-                    <ThemedText style={styles.objectiveInfoText}>{obj.email || 'Sin correo registrado'}</ThemedText>
-                  </View>
+                  {obj.email && (
+                    <View style={styles.objectiveInfoRow}>
+                      <Ionicons name="mail-outline" size={16} color={IOS_GRAY} />
+                      <ThemedText style={styles.objectiveInfoText}>{obj.email}</ThemedText>
+                    </View>
+                  )}
                 </View>
               ))
             ) : (
@@ -325,9 +333,6 @@ export default function ProfileScreen() {
                 {userData?.first_name?.[0]?.toUpperCase() ?? '?'}
               </ThemedText>
             </View>
-            {/* <TouchableOpacity style={styles.editBadge} activeOpacity={0.8}>
-              <Ionicons name="camera" size={16} color="white" />
-            </TouchableOpacity> */}
           </View>
           <ThemedText style={styles.userNameText}>
             {userData?.first_name} {userData?.last_name}
@@ -372,8 +377,14 @@ export default function ProfileScreen() {
           <View style={styles.groupCard}>
             <ProfileRow
               label="Objetivos vinculados"
-              value={userData?.objetivos?.length > 0 ? `${userData.objetivos.length} asignados` : 'Sin datos'}
-              onPress={() => setShowObjectivesModal(true)}
+              value={userData?.objetivos_asignados?.length > 0
+                ? `${userData.objetivos_asignados.length} asignados`
+                : 'Sin datos'}
+              onPress={async () => {
+                const updated = await supervisorService.getMe();
+                setUserData(updated);
+                setShowObjectivesModal(true);
+              }}
             />
           </View>
           <ThemedText style={styles.footerNote}>
