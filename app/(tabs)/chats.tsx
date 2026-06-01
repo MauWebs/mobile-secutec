@@ -1,3 +1,4 @@
+import { ThemedText } from '@/components/themed-text'
 import { Ionicons } from '@expo/vector-icons'
 import { Stack } from 'expo-router'
 import React, { useEffect, useRef, useState } from 'react'
@@ -6,6 +7,7 @@ import {
   FlatList,
   KeyboardAvoidingView,
   Platform,
+  Keyboard,
   Pressable,
   StyleSheet,
   Text,
@@ -183,19 +185,6 @@ const rawMessages: Message[] = [
   },
 ]
 
-const ChatInfoBanner = ({ onPress }: { onPress: () => void }) => {
-  return (
-    <TouchableOpacity activeOpacity={0.85} onPress={onPress}>
-      <View style={styles.bannerContainer}>
-        <Text style={styles.bannerText}>
-           Este chat es un canal oficial de la empresa.{'\n'}
-          Nuestro equipo responderá tus mensajes a lo antes posible. {' '}
-          <Text style={styles.bannerLink}>Tocá para más información</Text>
-        </Text>
-      </View>
-    </TouchableOpacity>
-  )
-}
 
 export default function ChatScreen() {
   const [isLoading, setIsLoading] = useState(true)
@@ -204,15 +193,29 @@ export default function ChatScreen() {
   const flatListRef = useRef<FlatList<Message>>(null)
   const insets = useSafeAreaInsets()
 
-  const TAB_BAR_BASE_HEIGHT = 60
-  const ANDROID_LEGACY_EXTRA = 25
-
   const APP_STORE_BLUE = '#4D92E4'
 
-  const FOOTER_HEIGHT =
-    Platform.OS === 'android' && insets.bottom === 0
-      ? TAB_BAR_BASE_HEIGHT + ANDROID_LEGACY_EXTRA
-      : TAB_BAR_BASE_HEIGHT + insets.bottom
+  const [keyboardVisible, setKeyboardVisible] = useState(false)
+
+  useEffect(() => {
+    const showSubscription = Keyboard.addListener(
+      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow',
+      () => {
+        setKeyboardVisible(true)
+        // Pequeño delay para asegurar que el teclado terminó de subir
+        setTimeout(() => flatListRef.current?.scrollToEnd({ animated: true }), 100)
+      }
+    )
+    const hideSubscription = Keyboard.addListener(
+      Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide',
+      () => setKeyboardVisible(false)
+    )
+
+    return () => {
+      showSubscription.remove()
+      hideSubscription.remove()
+    }
+  }, [])
 
   useEffect(() => {
     setMessages(rawMessages)
@@ -287,7 +290,7 @@ export default function ChatScreen() {
       <View style={[styles.messageRow, { justifyContent: isMe ? 'flex-end' : 'flex-start', marginBottom }]}>
         <View style={[styles.bubble, isMe ? styles.bubbleMe : styles.bubbleOther]}>
           <View style={styles.messageContent}>
-            <Text style={[styles.messageText, isMe ? styles.textMe : styles.textOther]}>
+            <Text style={[styles.messageText, isMe ? styles.textMe : styles.textOther]} selectable>
               {item.text}
             </Text>
             <View style={styles.timeContainer}>
@@ -307,51 +310,41 @@ export default function ChatScreen() {
     )
   }, [messages])
 
-  if (isLoading) {
-    return (
-      <View style={styles.loadingContainer}>
-        <Stack.Screen
-          options={{
-            title: '',
-            headerStyle: { backgroundColor: '#202020' },
-            headerTintColor: '#fff',
-          }}
-        />
-        <ActivityIndicator size="large" color="#3384D5" />
-      </View>
-    )
-  }
-
   return (
     <View style={styles.container}>
+      <Stack.Screen options={{ headerShown: false }} />
+
+      {/* Header personalizado para tapar el "blanco" de arriba y ser más compacto */}
+      <View style={[styles.customHeader, { paddingTop: insets.top + 10 }]}>
+        <ThemedText style={styles.customHeaderTitle}>Mensajes</ThemedText>
+        <View style={styles.headerSeparator} />
+      </View>
+
+      {isLoading ? (
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" color="#3384D5" />
+        </View>
+      ) : (
       <KeyboardAvoidingView 
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined} 
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'} 
         style={{ flex: 1 }}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 95 : 0}
       >
-      <Stack.Screen
-        options={{
-          headerShown: true,
-          headerStyle: { backgroundColor: 'white', height: 40 },
-          headerTintColor: '#000', 
-          headerTitleAlign: 'left', 
-        }}
-      />
       <FlatList
         ref={flatListRef}
         data={messages}
+        style={{ flex: 1 }}
         keyExtractor={(item) => item.id}
-        contentContainerStyle={{ paddingBottom: FOOTER_HEIGHT + 20, paddingHorizontal: 16, paddingTop: 16 }}
+        contentContainerStyle={{ paddingBottom: 20, paddingHorizontal: 16, paddingTop: 16 }}
         renderItem={renderItem}
         showsVerticalScrollIndicator={false}
-        ListHeaderComponent={<ChatInfoBanner onPress={() => {}} />}
       />
       <View
         style={[
           styles.footer,
           {
-            minHeight: FOOTER_HEIGHT,
-            paddingBottom: insets.bottom > 0 ? insets.bottom : 10,
+            paddingBottom: keyboardVisible ? 10 : (insets.bottom > 0 ? insets.bottom : 10),
+            height: keyboardVisible ? 60 : (60 + insets.bottom),
           },
         ]}
       >
@@ -361,6 +354,7 @@ export default function ChatScreen() {
           value={message}
           onChangeText={setMessage}
           style={styles.input}
+          onFocus={() => setTimeout(() => flatListRef.current?.scrollToEnd({ animated: true }), 200)}
           multiline
         />
         <Pressable
@@ -374,6 +368,7 @@ export default function ChatScreen() {
         </Pressable>
       </View>
       </KeyboardAvoidingView>
+      )}
     </View>
   )
 }
@@ -407,10 +402,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   footer: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
     backgroundColor: '#fff',
     flexDirection: 'row',
     alignItems: 'flex-end',
@@ -465,16 +456,16 @@ const styles = StyleSheet.create({
   },
   messageRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     alignItems: 'flex-end',
-    gap: 8,
   },
   bubble: {
-    maxWidth: '90%',
+    maxWidth: '80%',
+    flexShrink: 1,
     paddingHorizontal: 17,
-    paddingVertical: 12,
+    paddingVertical: 10,
     borderRadius: 18,
     position: 'relative',
+    elevation: 1,
   },
   bubbleMe: {
     backgroundColor: '#BADDFF',
@@ -486,7 +477,8 @@ const styles = StyleSheet.create({
   },
   messageText: {
     fontSize: 15,
-    flexShrink: 1,
+    lineHeight: 20,
+    color: '#1C1C1E',
   },
   textMe: {
     color: '#202020',
@@ -495,16 +487,36 @@ const styles = StyleSheet.create({
     color: '#202020',
   },
   messageContent: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
+    flexDirection: 'column',
   },
   timeContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginLeft: 8,
+    justifyContent: 'flex-end',
+    marginTop: 4,
+    minWidth: 50,
   },
   time: {
     fontSize: 11,
+  },
+  customHeader: {
+    backgroundColor: 'white',
+    paddingBottom: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  customHeaderTitle: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: '#000',
+  },
+  headerSeparator: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    height: 1,
+    backgroundColor: '#F2F2F7',
   },
   productBubble: {
     maxWidth: '95%',

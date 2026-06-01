@@ -2,7 +2,7 @@ import authService from '@/services/authentication/authService';
 import { DefaultTheme, ThemeProvider } from '@react-navigation/native';
 import * as NavigationBar from 'expo-navigation-bar';
 import { Stack, router, useRootNavigationState } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
+import { StatusBar, setStatusBarStyle, setStatusBarBackgroundColor } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -19,8 +19,12 @@ export default function RootLayout() {
 
   useEffect(() => {
     if (Platform.OS === 'android') {
+      // Refuerzo imperativo para asegurar que los valores se apliquen "siempre"
+      setStatusBarBackgroundColor('#1f1f1f', false);
       NavigationBar.setButtonStyleAsync('dark');
     }
+    // Priorizamos el estilo claro (iconos blancos) para el fondo oscuro
+    setStatusBarStyle('light');
   }, []);
 
   useEffect(() => {
@@ -51,12 +55,12 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <ThemeProvider value={DefaultTheme}>
+        <StatusBar style="light" backgroundColor="#1f1f1f" translucent={false} />
         <Stack>
           <Stack.Screen name="login" options={{ headerShown: false }} />
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
         </Stack>
-        <StatusBar style="dark" backgroundColor="#ffffff" translucent={false} />
       </ThemeProvider>
 
       {/* ✅ Loader como overlay encima del Stack */}

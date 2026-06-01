@@ -4,13 +4,13 @@ import jornadaService from '@/services/jornadas/jornadaService';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import visitaService from '@/services/objetivos/visitaService';
 import * as Location from 'expo-location';
-import { StatusBar as ExpoStatusBar } from 'expo-status-bar';
+import { Ionicons } from '@expo/vector-icons';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, BackHandler, Dimensions, PanResponder, Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Animated, BackHandler, Dimensions, PanResponder, Platform, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import Svg, { Circle, G, Line, Path } from 'react-native-svg';
 import { useWorkday } from './_layout';
 import { WebView } from 'react-native-webview';
-import { Alert, Modal } from 'react-native';
+import { Modal } from 'react-native';
 
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
@@ -25,6 +25,24 @@ const MapPinIcon = () => (
   </Svg>
 );
 
+const EmptyActivitiesIcon = () => (
+  <Svg width="64" height="64" viewBox="0 0 16 16" fill="none">
+    <Path
+      fill="#D1D1D6"
+      d="M1.5 2.75a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0M3 2h13v1.5H3zM3 5.5h13V7H3zM3 9h13v1.5H3zM3 12.5h13V14H3zM.75 7a.75.75 0 1 0 0-1.5.75.75 0 0 0 0 1.5M1.5 13.25a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0M.75 10.5a.75.75 0 1 0 0-1.5.75.75 0 0 0 0 1.5"
+    />
+  </Svg>
+);
+
+const HistoryActionIcon = ({ color = APP_STORE_BLUE }: { color?: string }) => (
+  <Svg width="20" height="20" viewBox="0 0 16 16" fill="none">
+    <G fill={color}>
+      <Path d="m3.507 7.73.963-.962 1.06 1.06-2.732 2.732L-.03 7.732l1.06-1.06.979.978a7 7 0 1 1 2.041 5.3l1.061-1.06a5.5 5.5 0 1 0-1.604-4.158" />
+      <Path d="M8.25 8V4h1.5v3.69l1.78 1.78-1.06 1.06-2-2A.75.75 0 0 1 8.25 8" />
+    </G>
+  </Svg>
+);
+
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 
 // Helper para formatear duración desde segundos
@@ -33,14 +51,28 @@ const formatDuracion = (segundos: number | null) => {
 
   const h = Math.floor(segundos / 3600);
   const m = Math.floor((segundos % 3600) / 60);
+  const s = segundos % 60;
 
-  return h > 0 ? `${h}h ${m}m` : `${m}m`;
+  const mm = m.toString().padStart(2, '0');
+  const ss = s.toString().padStart(2, '0');
+
+  if (h > 0) {
+    return `${h}h ${mm}m ${ss}s`;
+  }
+  return `${m}m ${ss}s`;
 };
 
 // Helper para formatear hora desde ISO string
 const formatHora = (iso: string | null) => {
   if (!iso) return '—';
   return new Date(iso).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+};
+
+// Helper para calcular duración de visita
+const calcDuracionVisita = (entrada: string, salida: string | null) => {
+  if (!salida) return 'En curso';
+  const seg = Math.floor((new Date(salida).getTime() - new Date(entrada).getTime()) / 1000);
+  return formatDuracion(seg);
 };
 
 export default function WorkdayScreen() {
@@ -54,6 +86,7 @@ export default function WorkdayScreen() {
   const webViewRef = useRef<any>(null);
 
   const [showConfirmModal, setShowConfirmModal] = useState(false);
+  const [showHistoryModal, setShowHistoryModal] = useState(false);
 
   const scanAnim = useRef(new Animated.Value(0)).current;
 
@@ -62,10 +95,21 @@ export default function WorkdayScreen() {
     visita?: { id: number; objetivo_nombre: string; entrada: string }
   }>({ activa: false });
 
+  const [duracionSupervision, setDuracionSupervision] = useState<string>('');
+  const [visitasAnteriores, setVisitasAnteriores] = useState<any[]>([]);
   const [escaneosCount, setEscaneosCount] = useState<number>(0);
 
   const panelAnim = useRef(new Animated.Value(0)).current; // 0 = normal, 1 = colapsado
   const panelCollapsed = useRef(false);
+
+  // Helper para refrescar datos de la jornada (lista de visitas)
+  const refreshJornadaDetails = useCallback(async (jornadaId: number) => {
+    try {
+      const detail = await jornadaService.getDetalle(jornadaId);
+      setVisitasAnteriores(detail.visitas);
+      setEscaneosCount(detail.visitas.length);
+    } catch { }
+  }, []);
 
   const panResponder = useRef(
     PanResponder.create({
@@ -103,12 +147,35 @@ export default function WorkdayScreen() {
     try {
       const data = await visitaService.getActiva();
       setVisitaActiva(data);
+
+      // Si hay una jornada activa, actualizamos también la lista de visitas
+      if (jornadaData?.id) {
+        refreshJornadaDetails(jornadaData.id);
+      }
     } catch {
       // silencioso, no crítico
     }
-  }, []);
+  }, [jornadaData?.id, refreshJornadaDetails]);
 
   // ── Todos los hooks ANTES de cualquier return ──
+
+  // Timer para la duración de la supervisión actual
+  useEffect(() => {
+    let interval: ReturnType<typeof setInterval> | undefined;
+    if (visitaActiva.activa && visitaActiva.visita) {
+      const tick = () => {
+        const start = new Date(visitaActiva.visita!.entrada).getTime();
+        const now = Date.now();
+        const diff = Math.floor((now - start) / 1000);
+        setDuracionSupervision(formatDuracion(diff));
+      };
+      tick();
+      interval = setInterval(tick, 1000); // Cada segundo
+    }
+    return () => {
+      if (interval) clearInterval(interval);
+    };
+  }, [visitaActiva]);
 
   useEffect(() => {
     if (isWorkdayActive) checkVisitaActiva();
@@ -196,7 +263,12 @@ export default function WorkdayScreen() {
   useEffect(() => {
     if (!isWorkdayActive) return;
     jornadaService.getActiva()
-      .then(data => { if (data.activa) setJornadaData(data.jornada); })
+      .then(data => {
+        if (data.activa) {
+          setJornadaData(data.jornada);
+          refreshJornadaDetails(data.jornada.id);
+        }
+      })
       .catch(() => { });
   }, [isWorkdayActive]);
 
@@ -328,7 +400,6 @@ export default function WorkdayScreen() {
             <ThemedText style={styles.backButtonText}>Volver atrás</ThemedText>
           </TouchableOpacity>
         </View>
-        <ExpoStatusBar style="dark" backgroundColor="#ffffff" translucent={false} />
       </View>
     );
   }
@@ -387,7 +458,6 @@ export default function WorkdayScreen() {
 
   return (
     <View style={styles.container}>
-      <ExpoStatusBar style="dark" backgroundColor="#ffffff" translucent={false} />
 
       {/* Modal de confirmación */}
       <Modal
@@ -437,6 +507,63 @@ export default function WorkdayScreen() {
         </View>
       </Modal>
 
+      {/* Modal de historial de la jornada actual */}
+      <Modal
+        visible={showHistoryModal}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setShowHistoryModal(false)}
+      >
+        <View style={styles.modalHistoryContainer}>
+          <View style={styles.modalHistoryHeader}>
+            <View>
+              <ThemedText style={styles.modalHistoryTitle}>Registros de la jornada</ThemedText>
+              <ThemedText style={styles.modalHistorySubtitle}>Supervisiones de esta jornada</ThemedText>
+            </View>
+            <TouchableOpacity onPress={() => setShowHistoryModal(false)} style={styles.closeHistoryButton}>
+              <Ionicons name="close" size={24} color="#1C1C1E" />
+            </TouchableOpacity>
+          </View>
+
+          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40 }}>
+            {visitasAnteriores.length > 0 ? (
+              visitasAnteriores.map((visita, index) => (
+                <View key={visita.id} style={styles.visitaHistoryCard}>
+                  <View style={styles.timelineColumn}>
+                    <View style={styles.timelineDot} />
+                    {index < visitasAnteriores.length - 1 && <View style={styles.timelineLine} />}
+                  </View>
+                  <View style={styles.visitaHistoryContent}>
+                    <ThemedText style={styles.objectiveTitle} numberOfLines={1}>
+                      {visita.objetivo_nombre}
+                    </ThemedText>
+                    <ThemedText style={styles.visitaDuracion} numberOfLines={1}>
+                      {visita.objetivo_direccion}
+                    </ThemedText>
+                    <View style={styles.visitaHorarios}>
+                      <ThemedText style={styles.visitaHoraText}>
+                        {formatHora(visita.entrada)} — {visita.salida ? formatHora(visita.salida) : 'En curso'}
+                      </ThemedText>
+                      <ThemedText style={styles.visitaDuracion}>
+                        {calcDuracionVisita(visita.entrada, visita.salida)}
+                      </ThemedText>
+                    </View>
+                  </View>
+                </View>
+              ))
+            ) : (
+              <View style={styles.emptyHistoryContainer}>
+
+                <EmptyActivitiesIcon />
+
+                <ThemedText style={styles.emptyHistoryText}>
+                  No hay supervisiones registradas.
+                </ThemedText>
+              </View>
+            )}
+          </ScrollView>
+        </View>
+      </Modal>
 
       <View style={styles.mapSection}>
         {location ? (
@@ -508,6 +635,18 @@ export default function WorkdayScreen() {
             </View>
           </View>
         )}
+
+        {/* Botón flotante para abrir el historial de la jornada actual */}
+        <TouchableOpacity
+          style={styles.historyMapButton}
+          onPress={() => {
+            if (jornadaData?.id) refreshJornadaDetails(jornadaData.id);
+            setShowHistoryModal(true);
+          }}
+          activeOpacity={0.8}
+        >
+          <HistoryActionIcon color={APP_STORE_BLUE} />
+        </TouchableOpacity>
       </View>
 
       <Animated.View style={[styles.infoSection, { height: panelHeight }]}>
@@ -530,34 +669,42 @@ export default function WorkdayScreen() {
 
         <View style={styles.statusHeader}>
           <View>
-            <ThemedText style={styles.statusLabel}>ESTADO ACTUAL</ThemedText>
             <ThemedText style={styles.statusValue}>Jornada en curso</ThemedText>
           </View>
-          <View style={styles.timeBadge}>
-            <ThemedText style={styles.timeText}>
-              {jornadaData ? formatHora(jornadaData.inicio) : '—'}
-            </ThemedText>
-          </View>
-        </View>
-
-        <View style={styles.objectiveCard}>
-          <MapPinIcon />
-          <View style={{ flex: 1 }}>
-            <ThemedText style={styles.objectiveTitle}>
-              {jornadaData ? jornadaData.supervisor_nombre : 'Cargando...'}
-            </ThemedText>
-            <ThemedText style={styles.objectiveSubtitle}>
-              {visitaActiva.activa
-                ? `En ${visitaActiva.visita?.objetivo_nombre ?? 'objetivo'}`
-                : 'Sin objetivo activo'}
-            </ThemedText>
-          </View>
           {visitaActiva.activa && (
-            <View style={styles.activeBadge}>
-              <ThemedText style={styles.activeBadgeText}>EN CURSO</ThemedText>
+            <View style={styles.timeBadge}>
+              <ThemedText style={styles.timeText}>Supervisando</ThemedText>
             </View>
           )}
         </View>
+
+        {visitaActiva.activa && (
+          <View style={styles.objectiveCard}>
+            <MapPinIcon />
+            <View style={{ flex: 1 }}>
+              <ThemedText style={styles.objectiveTitle}>
+                {visitaActiva.visita?.objetivo_nombre}
+              </ThemedText>
+              <ThemedText style={styles.objectiveSubtitle}>
+                Supervisaste por ( {duracionSupervision || '0h 00m 00s'} ) este objetivo
+              </ThemedText>
+            </View>
+          </View>
+        )}
+
+        <ThemedText style={{ color: '#687076', fontSize: 15, lineHeight: 22, marginBottom: 24 }}>
+          {visitaActiva.activa ? (
+            <ThemedText style={{ color: '#687076', fontSize: 15 }}>
+              Para finalizar la supervisión en{' '}
+              <ThemedText style={{ fontWeight: 'bold', color: '#687076' }}>
+                "{visitaActiva.visita?.objetivo_nombre ?? 'objetivo'}"
+              </ThemedText>
+              , es necesario escanear nuevamente el código QR de este objetivo.
+            </ThemedText>
+          ) : (
+            'Escaneá el código QR del objetivo para iniciar el registro de supervisión.'
+          )}
+        </ThemedText>
 
         <View style={styles.actionsContainer}>
           <TouchableOpacity
@@ -567,18 +714,20 @@ export default function WorkdayScreen() {
           >
             <ThemedText style={styles.qrButtonText}>
               {visitaActiva.activa
-                ? `Finalizar en ${visitaActiva.visita?.objetivo_nombre ?? 'objetivo'}`
-                : 'Iniciar supervisión'}
+                ? `Finalizar supervisión`
+                : 'Iniciar supervisión por QR'}
             </ThemedText>
           </TouchableOpacity>
 
-          <TouchableOpacity
-            style={styles.endButton}
-            onPress={() => setShowConfirmModal(true)}
-            activeOpacity={0.7}
-          >
-            <ThemedText style={styles.endButtonText}>Finalizar Jornada</ThemedText>
-          </TouchableOpacity>
+          {!visitaActiva.activa && (
+            <TouchableOpacity
+              style={styles.endButton}
+              onPress={() => setShowConfirmModal(true)}
+              activeOpacity={0.7}
+            >
+              <ThemedText style={styles.endButtonText}>Finalizar jornada</ThemedText>
+            </TouchableOpacity>
+          )}
         </View>
       </Animated.View>
     </View>
@@ -759,6 +908,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#F8F9FA',
+    borderWidth: 1.5,
+    borderColor: '#e7eaec',
     padding: 16,
     borderRadius: 16,
     gap: 16,
@@ -820,7 +971,7 @@ const styles = StyleSheet.create({
   },
   scannerInstructionTextPrimary: {
     position: 'absolute',
-    top: 630,
+    top: 670,
     width: '80%',
     alignSelf: 'center',
     textAlign: 'center',
@@ -842,6 +993,109 @@ const styles = StyleSheet.create({
     backgroundColor: '#FF6B6B',
   },
 
+  // Estilos para el Historial en Mapa
+  historyMapButton: {
+    position: 'absolute',
+    top: 60,
+    right: 20,
+    backgroundColor: 'white',
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    justifyContent: 'center',
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOpacity: 0.1,
+    shadowRadius: 10,
+    elevation: 5,
+    zIndex: 10,
+  },
+  modalHistoryContainer: {
+    flex: 1,
+    backgroundColor: 'white',
+    paddingHorizontal: 20,
+    paddingTop: 20,
+  },
+  modalHistoryHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 24,
+  },
+  modalHistoryTitle: {
+    fontSize: 22,
+    fontWeight: '700',
+    color: '#1C1C1E',
+  },
+  modalHistorySubtitle: {
+    fontSize: 14,
+    color: '#8E8E93',
+    marginTop: 2,
+  },
+  closeHistoryButton: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#F2F2F7',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  visitaHistoryCard: {
+    flexDirection: 'row',
+    marginBottom: 8,
+  },
+  visitaHistoryContent: {
+    flex: 1,
+    marginLeft: 12,
+    backgroundColor: '#F8F9FA',
+    borderRadius: 12,
+    padding: 14,
+    marginBottom: 8,
+  },
+  timelineColumn: {
+    width: 24,
+    alignItems: 'center',
+    paddingTop: 8,
+  },
+  timelineDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: APP_STORE_BLUE,
+    zIndex: 1,
+  },
+  timelineLine: {
+    flex: 1,
+    width: 2,
+    backgroundColor: '#E5E5EA',
+    marginTop: 4,
+  },
+  visitaHorarios: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 8,
+  },
+  visitaHoraText: {
+    fontSize: 14,
+    fontWeight: '500',
+    color: '#1C1C1E',
+  },
+  visitaDuracion: {
+    fontSize: 13,
+    color: APP_STORE_BLUE,
+    fontWeight: '600',
+  },
+  emptyHistoryContainer: {
+    padding: 40,
+    alignItems: 'center',
+  },
+  emptyHistoryText: {
+    color: '#8E8E93',
+    fontSize: 15,
+    textAlign: 'center',
+    marginTop: 10,
+  },
   activeBadge: {
     backgroundColor: '#E8F5E9',
     paddingHorizontal: 8,

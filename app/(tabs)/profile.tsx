@@ -33,6 +33,12 @@ export default function ProfileScreen() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [passwordLoading, setPasswordLoading] = useState(false);
 
+  const [showPhoneModal, setShowPhoneModal] = useState(false);
+  const [newPhone, setNewPhone] = useState('');
+  const [phoneLoading, setPhoneLoading] = useState(false);
+
+  const [showObjectivesModal, setShowObjectivesModal] = useState(false);
+
   useEffect(() => {
     supervisorService.getMe()
       .then(setUserData)
@@ -70,6 +76,40 @@ export default function ProfileScreen() {
       alert(e.message);
     } finally {
       setPasswordLoading(false);
+    }
+  };
+
+  const handleUpdatePhone = async () => {
+    if (!newPhone) {
+      alert('Por favor, ingresá un número de teléfono.');
+      return;
+    }
+    try {
+      setPhoneLoading(true);
+      const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL;
+      const response = await authService.authenticatedRequest(`${API_BASE_URL}/api/profile/update/`, {
+        method: 'PATCH',
+        body: JSON.stringify({ phone: newPhone }),
+      });
+
+      const text = await response.text();
+      let data = {};
+      try {
+        data = text ? JSON.parse(text) : {};
+      } catch (err) {
+        // Si no es JSON, mantenemos data como objeto vacío
+      }
+
+      if (!response.ok) throw new Error((data as any).detail || 'Error al actualizar el teléfono');
+
+      alert('Teléfono actualizado correctamente.');
+      setShowPhoneModal(false);
+      const updatedUser = await supervisorService.getMe();
+      setUserData(updatedUser);
+    } catch (e: any) {
+      alert(e.message);
+    } finally {
+      setPhoneLoading(false);
     }
   };
 
@@ -183,19 +223,111 @@ export default function ProfileScreen() {
           </View>
         </View>
       </Modal>
+
+      <Modal
+        visible={showPhoneModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowPhoneModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <ThemedText style={styles.modalTitle}>Actualizar teléfono</ThemedText>
+            <TextInput
+              style={styles.input}
+              placeholder="Nuevo número de teléfono"
+              placeholderTextColor="#8E8E93"
+              keyboardType="phone-pad"
+              value={newPhone}
+              onChangeText={setNewPhone}
+            />
+            <View style={styles.modalActions}>
+              <TouchableOpacity
+                style={styles.modalCancelButton}
+                onPress={() => {
+                  setShowPhoneModal(false);
+                  setNewPhone('');
+                }}
+              >
+                <ThemedText style={styles.modalCancelText}>Cancelar</ThemedText>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.modalConfirmButton}
+                onPress={handleUpdatePhone}
+                disabled={phoneLoading}
+              >
+                {phoneLoading
+                  ? <ActivityIndicator color="white" />
+                  : <ThemedText style={styles.modalConfirmText}>Guardar</ThemedText>
+                }
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal
+        visible={showObjectivesModal}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setShowObjectivesModal(false)}
+      >
+        <View style={styles.modalObjectivesContainer}>
+          <View style={styles.modalHeader}>
+            <View>
+              <ThemedText style={styles.modalTitle}>Objetivos vinculados</ThemedText>
+              <ThemedText style={styles.modalSubtitle}>Puntos de control asignados</ThemedText>
+            </View>
+            <TouchableOpacity onPress={() => setShowObjectivesModal(false)} style={styles.closeButton}>
+              <Ionicons name="close" size={20} color="#1C1C1E" />
+            </TouchableOpacity>
+          </View>
+
+          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40 }}>
+            {userData?.objetivos?.length > 0 ? (
+              userData.objetivos.map((obj: any) => (
+                <View key={obj.id} style={styles.objectiveDetailCard}>
+                  <ThemedText style={styles.objectiveName}>{obj.nombre}</ThemedText>
+                  <View style={styles.objectiveInfoRow}>
+                    <Ionicons name="location-outline" size={16} color={IOS_GRAY} />
+                    <ThemedText style={styles.objectiveInfoText}>{obj.direccion}</ThemedText>
+                  </View>
+                  {obj.telefono && (
+                    <View style={styles.objectiveInfoRow}>
+                      <Ionicons name="call-outline" size={16} color={IOS_GRAY} />
+                      <ThemedText style={styles.objectiveInfoText}>{obj.telefono}</ThemedText>
+                    </View>
+                  )}
+                  <View style={styles.objectiveInfoRow}>
+                    <Ionicons name="mail-outline" size={16} color={IOS_GRAY} />
+                    <ThemedText style={styles.objectiveInfoText}>{obj.email || 'Sin correo registrado'}</ThemedText>
+                  </View>
+                </View>
+              ))
+            ) : (
+              <View style={styles.emptyObjectives}>
+                <Ionicons name="business-outline" size={60} color={SEPARATOR_COLOR} />
+                <ThemedText style={styles.emptyText}>No hay objetivos vinculados asignados actualmente.</ThemedText>
+              </View>
+            )}
+          </ScrollView>
+        </View>
+      </Modal>
+
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
       >
         <View style={styles.avatarSection}>
           <View style={styles.imageWrapper}>
-            <Image
-              source={{ uri: 'https://i.pravatar.cc/300' }}
-              style={styles.avatar}
-            />
-            <TouchableOpacity style={styles.editBadge} activeOpacity={0.8}>
+            <View style={styles.avatarPlaceholder}>
+              <ThemedText style={styles.avatarInitial}>
+                {userData?.first_name?.[0]?.toUpperCase() ?? '?'}
+              </ThemedText>
+            </View>
+            {/* <TouchableOpacity style={styles.editBadge} activeOpacity={0.8}>
               <Ionicons name="camera" size={16} color="white" />
-            </TouchableOpacity>
+            </TouchableOpacity> */}
           </View>
           <ThemedText style={styles.userNameText}>
             {userData?.first_name} {userData?.last_name}
@@ -213,7 +345,14 @@ export default function ProfileScreen() {
             <View style={styles.separator} />
             <ProfileRow label="Correo electrónico" value={userData?.email} />
             <View style={styles.separator} />
-            <ProfileRow label="Número de teléfono" value={userData?.phone ?? 'No registrado'} />
+            <ProfileRow
+              label="Número de teléfono"
+              value={userData?.phone ?? 'No registrado'}
+              onPress={() => {
+                setNewPhone(userData?.phone ?? '');
+                setShowPhoneModal(true);
+              }}
+            />
           </View>
         </View>
 
@@ -233,9 +372,8 @@ export default function ProfileScreen() {
           <View style={styles.groupCard}>
             <ProfileRow
               label="Objetivos vinculados"
-              value="Sin datos"
-              isEditable={false}
-              showChevron={false}
+              value={userData?.objetivos?.length > 0 ? `${userData.objetivos.length} asignados` : 'Sin datos'}
+              onPress={() => setShowObjectivesModal(true)}
             />
           </View>
           <ThemedText style={styles.footerNote}>
@@ -296,6 +434,20 @@ const styles = StyleSheet.create({
     height: 100,
     borderRadius: 50,
     backgroundColor: '#E5E5EA',
+  },
+  avatarPlaceholder: {
+    width: 100,
+    height: 100,
+    borderRadius: 50,
+    backgroundColor: '#E5E5EA',
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 2,
+    borderColor: '#d6d6d6',
+  },
+  avatarInitial: {
+    fontSize: 40,
+    color: '#646464',
   },
   editBadge: {
     position: 'absolute',
@@ -404,6 +556,11 @@ const styles = StyleSheet.create({
     color: '#1C1C1E',
     marginBottom: 4,
   },
+  modalSubtitle: {
+    fontSize: 14,
+    color: IOS_GRAY,
+    marginTop: 2,
+  },
   input: {
     height: 48,
     borderRadius: 10,
@@ -442,5 +599,64 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
     color: 'white',
+  },
+  modalObjectivesContainer: {
+    flex: 1,
+    backgroundColor: IOS_BG,
+    paddingHorizontal: 20,
+    paddingTop: 24,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    marginBottom: 24,
+  },
+  closeButton: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#E5E5EA',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  objectiveDetailCard: {
+    backgroundColor: 'white',
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 12,
+    gap: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 10,
+    elevation: 2,
+  },
+  objectiveName: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#1C1C1E',
+    marginBottom: 4,
+  },
+  objectiveInfoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  objectiveInfoText: {
+    fontSize: 15,
+    color: '#48484A',
+  },
+  emptyText: {
+    fontSize: 16,
+    color: IOS_GRAY,
+    textAlign: 'center',
+  },
+  emptyObjectives: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 100,
+    gap: 16,
   },
 });

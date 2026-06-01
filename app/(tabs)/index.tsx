@@ -1,31 +1,68 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useMemo, useState } from 'react';
-import { Dimensions, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StyleSheet, TouchableOpacity, View, Modal } from 'react-native';
 import supervisorService from '@/services/supervisores/supervisorService';
 import jornadaService from '@/services/jornadas/jornadaService';
 import { useEffect } from 'react';
+import Svg, { Path } from 'react-native-svg';
 
 import { ThemedText } from '@/components/themed-text';
 
 const APP_STORE_BLUE = '#4D92E4';
 const MEETING_ORANGE = '#FF9500';
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 // Generamos fechas dinámicas para el mes actual para que los puntos sean visibles al abrir la app
 const now = new Date();
 const yearStr = now.getFullYear();
 const monthStr = String(now.getMonth() + 1).padStart(2, '0');
 
+const MEETINGS: Record<string, any[]> = {
+  [`${yearStr}-${monthStr}-05`]: [{ title: 'Reunión de Equipo', time: '09:00 AM', description: 'Repaso de objetivos semanales y asignación de tareas operativas.' }],
+  [`${yearStr}-${monthStr}-10`]: [{ title: 'Capacitación Seguridad', time: '11:30 AM', description: 'Sesión informativa sobre los nuevos protocolos de escaneo QR.' }],
+  [`${yearStr}-${monthStr}-15`]: [{ title: 'Reunión con Cliente', time: '03:00 PM' }],
+  [`${yearStr}-${monthStr}-25`]: [{ title: 'Feedback Mensual', time: '10:00 AM', description: 'Reunión individual para revisar métricas del mes.' }],
+  [`${yearStr}-${monthStr}-28`]: [{ title: 'Planificación Mensual',time: '02:00 PM', description: 'Definición de rutas y objetivos para el próximo mes.' }],
+};
 
+const MEETING_DATES = Object.keys(MEETINGS);
 
-const MEETING_DATES = [
-  `${yearStr}-${monthStr}-05`, `${yearStr}-${monthStr}-10`, `${yearStr}-${monthStr}-15`,
-  `${yearStr}-${monthStr}-25`, `${yearStr}-${monthStr}-28`
-];
+const EmptyActivitiesIcon = () => (
+  <Svg width="64" height="64" viewBox="0 0 16 16" fill="none">
+    <Path
+      fill="#D1D1D6"
+      d="M1.5 2.75a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0M3 2h13v1.5H3zM3 5.5h13V7H3zM3 9h13v1.5H3zM3 12.5h13V14H3zM.75 7a.75.75 0 1 0 0-1.5.75.75 0 0 0 0 1.5M1.5 13.25a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0M.75 10.5a.75.75 0 1 0 0-1.5.75.75 0 0 0 0 1.5"
+    />
+  </Svg>
+);
+
+const formatFechaDisplay = (dateStr: string | null) => {
+  if (!dateStr) return '';
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const date = new Date(y, m - 1, d);
+  return date.toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
+};
+
+const formatHora = (iso: string | null) => {
+  if (!iso) return '—';
+  try {
+    return new Date(iso).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+  } catch { return '—'; }
+};
+
+const formatDuracion = (segundos: number | null) => {
+  if (segundos == null) return '—';
+  const h = Math.floor(segundos / 3600);
+  const m = Math.floor((segundos % 3600) / 60);
+  if (h > 0) return `${h}h ${m}m`;
+  return `${m}m`;
+};
 
 export default function HomeScreen() {
   const [currentDate, setCurrentDate] = useState(new Date());
   const [jornadaFechas, setJornadaFechas] = useState<Set<string>>(new Set());
+  const [jornadasMap, setJornadasMap] = useState<Record<string, any>>({});
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const [modalVisible, setModalVisible] = useState(false);
 
   // Lógica para generar el calendario basado en currentDate
   const calendarData = useMemo(() => {
@@ -72,30 +109,60 @@ export default function HomeScreen() {
   return jornadaFechas.has(dateString);
 };
 
+  const handleDayPress = (day: number) => {
+    const dateString = `${calendarData.year}-${String(calendarData.month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    setSelectedDate(dateString);
+    setModalVisible(true);
+  };
+
+  const selectedDateActivities = useMemo(() => {
+    if (!selectedDate) return [];
+    const activities = [];
+
+    const workday = jornadasMap[selectedDate];
+    if (workday) {
+      activities.push({
+        id: 'workday',
+        type: 'workday',
+        title: 'Jornada laboral',
+        time: `${formatHora(workday.inicio)} - ${formatHora(workday.fin)}`,
+        description: '',
+        duration: formatDuracion(workday.duracion_segundos),
+        icon: 'briefcase' as const,
+        color: APP_STORE_BLUE
+      });
+    }
+
+    const dayMeetings = MEETINGS[selectedDate] || [];
+    dayMeetings.forEach((m, idx) => {
+      activities.push({
+        id: `meeting-${idx}`,
+        type: 'meeting',
+        ...m,
+        icon: 'people' as const,
+        color: MEETING_ORANGE
+      });
+    });
+
+    return activities;
+  }, [selectedDate, jornadasMap]);
+
   const todayDateString = useMemo(() => {
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   }, []);
 
   const todayActivities = useMemo(() => {
-    const activities = [];
-    if (jornadaFechas.has(todayDateString)) {
+    const activities: any[] = [];
+    const dayMeetings = MEETINGS[todayDateString] || [];
+    dayMeetings.forEach((m, idx) => {
       activities.push({
-        id: 'workday',
-        title: 'Reuniones y jornadas',
-        subtitle: 'Actividades del día de hoy',
-        icon: 'briefcase' as const,
-        color: APP_STORE_BLUE
-      });
-    }
-    if (MEETING_DATES.includes(todayDateString)) {
-      activities.push({
-        id: 'meeting',
-        title: 'Reunión de Equipo',
-        subtitle: 'Programada para hoy',
+        id: `today-meeting-${idx}`,
+        type: 'meeting',
+        ...m,
         icon: 'people' as const,
         color: MEETING_ORANGE
       });
-    }
+    });
     return activities;
   }, [todayDateString]);
 
@@ -105,7 +172,7 @@ export default function HomeScreen() {
   }
 
   const [userData, setUserData] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
+  const [, setLoading] = useState(true);
   const [historialMes, setHistorialMes] = useState<{ horas: number; jornadas: number }>({ horas: 0, jornadas: 0 });
 
   useEffect(() => {
@@ -130,13 +197,15 @@ export default function HomeScreen() {
           jornadas: jornadasMes.length,
         });
 
-        // ← nuevo: fechas reales de TODAS las jornadas (no solo del mes)
-        const fechas = new Set(
-          data
-            .filter((j: any) => j.fin)
-            .map((j: any) => new Date(j.inicio).toISOString().split('T')[0])
-        );
-        setJornadaFechas(fechas);
+        const map: Record<string, any> = {};
+        data.filter((j: any) => j.fin).forEach((j: any) => {
+          try {
+            const date = new Date(j.inicio).toISOString().split('T')[0];
+            map[date] = j;
+          } catch { }
+        });
+        setJornadasMap(map);
+        setJornadaFechas(new Set(Object.keys(map)));
       })
       .catch(() => { });
   }, []);
@@ -185,6 +254,7 @@ export default function HomeScreen() {
                   <TouchableOpacity
                     style={[styles.dayButton, isToday(day) && styles.todayButton]}
                     activeOpacity={0.6}
+                    onPress={() => handleDayPress(day)}
                   >
                     <ThemedText style={[styles.dayText, isToday(day) && styles.todayText]}>
                       {day}
@@ -217,8 +287,10 @@ export default function HomeScreen() {
                     <Ionicons name={activity.icon} size={20} color={activity.color} />
                   </View>
                   <View style={styles.activityInfo}>
-                    <ThemedText style={styles.activityTitle}>{activity.title}</ThemedText>
-                    <ThemedText style={styles.activitySubtitle}>{activity.subtitle}</ThemedText>
+                    <View style={styles.activityTitleRow}>
+                      <ThemedText style={styles.activityTitle}>{activity.title}</ThemedText>
+                      {activity.time && <ThemedText style={styles.activityTime}>{activity.time}</ThemedText>}
+                    </View>
                   </View>
                   <Ionicons name="chevron-forward" size={16} color="#C6C6C8" />
                 </View>
@@ -239,7 +311,60 @@ export default function HomeScreen() {
           <ThemedText style={styles.statLabel}>JORNADAS</ThemedText>
           <ThemedText style={styles.statValue}>{historialMes.jornadas}</ThemedText>
         </View>
+
       </View>
+
+      {/* Modal de actividades del día seleccionado */}
+      <Modal
+        visible={modalVisible}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setModalVisible(false)}
+      >
+        <View style={styles.modalContainer}>
+          <View style={styles.modalHeader}>
+            <View>
+              <ThemedText style={styles.modalTitle}>Actividades</ThemedText>
+          
+            </View>
+            <TouchableOpacity onPress={() => setModalVisible(false)} style={styles.closeButton}>
+              <Ionicons name="close" size={24} color="#1C1C1E" />
+            </TouchableOpacity>
+          </View>
+
+          {selectedDateActivities.length > 0 ? (
+            <View style={styles.activitiesCard}>
+              {selectedDateActivities.map((activity, index) => (
+                <React.Fragment key={activity.id}>
+                  <View style={styles.activityItem}>
+                    <View style={[styles.activityIcon, { backgroundColor: activity.color + '20' }]}>
+                      <Ionicons name={activity.icon} size={20} color={activity.color} />
+                    </View>
+                    <View style={styles.activityInfo}>
+                      <View style={styles.activityTitleRow}>
+                        <ThemedText style={styles.activityTitle}>{activity.title}</ThemedText>
+                        {activity.time && <ThemedText style={styles.activityTime}>{activity.time}</ThemedText>}
+                      </View>
+                      {activity.type === 'workday' && activity.duration && (
+                        <ThemedText style={styles.activityDetail}>Duración: {activity.duration}</ThemedText>
+                      )}
+                      {activity.type === 'meeting' && activity.description && (
+                        <ThemedText style={styles.activityDetail}>{activity.description}</ThemedText>
+                      )}
+                    </View>
+                  </View>
+                  {index < selectedDateActivities.length - 1 && <View style={styles.itemSeparator} />}
+                </React.Fragment>
+              ))}
+            </View>
+          ) : (
+            <View style={styles.emptyModalContainer}>
+              <EmptyActivitiesIcon />
+              <ThemedText style={styles.emptyModalText}>No hay actividades registradas</ThemedText>
+            </View>
+          )}
+        </View>
+      </Modal>
 
     </ScrollView>
   );
@@ -350,19 +475,31 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     justifyContent: 'center',
     alignItems: 'center',
+    marginTop: 2,
   },
   activityInfo: {
     flex: 1,
+  },
+  activityTitleRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
   },
   activityTitle: {
     fontSize: 16,
     fontWeight: '600',
     color: '#000',
   },
-  activitySubtitle: {
+  activityTime: {
+    fontSize: 12,
+    color: APP_STORE_BLUE,
+    fontWeight: '600',
+  },
+  activityDetail: {
     fontSize: 13,
-    color: '#8E8E93',
-    marginTop: 2,
+    color: '#687076',
+    marginTop: 6,
+    lineHeight: 18,
   },
   itemSeparator: {
     height: 1,
@@ -491,4 +628,25 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#1C1C1E',
   },
+  // Estilos del Modal
+  modalContainer: {
+    flex: 1,
+    backgroundColor: '#F2F2F7',
+    paddingHorizontal: 20,
+    paddingTop: 24,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    marginBottom: 30,
+  },
+  modalTitle: { fontSize: 28, fontWeight: '700', color: '#1C1C1E' },
+  
+  closeButton: {
+    width: 36, height: 36, borderRadius: 18,
+    backgroundColor: '#E5E5EA', justifyContent: 'center', alignItems: 'center',
+  },
+  emptyModalContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 16, paddingBottom: 100 },
+  emptyModalText: { fontSize: 16, color: '#8E8E93', textAlign: 'center', width: '70%' },
 });
